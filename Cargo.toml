@@ -8,5 +8,5 @@ description = "Generate and parse Atom feeds"
 repository = "https://github.com/djc/instant-feeds"
 
 [dependencies]
-instant-xml = { version = "0.7.9", features = ["jiff"] }
+instant-xml = { version = "0.8", features = ["jiff"] }
 jiff = { version = "1", default-features = false }
