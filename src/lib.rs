@@ -1,9 +1,9 @@
 //! Generate and parse [Atom] feeds
 //!
 //! This crate maps the Atom Syndication Format to Rust types using [`instant_xml`], with
-//! timestamps represented as [`jiff::Timestamp`]. String values are stored as [`Cow<'a, str>`],
-//! so constructing a feed accepts both borrowed and owned strings, and parsing a feed borrows
-//! from the input where possible.
+//! timestamps represented as [`jiff::ZonedDateTime`]. String values are stored as
+//! [`Cow<'a, str>`], so constructing a feed accepts both borrowed and owned strings, and parsing a
+//! feed borrows from the input where possible.
 //!
 //! All feed and entry metadata defined by RFC 4287 is supported, except for `atom:source` and
 //! `xml:base`. Text and content are limited to plain text and HTML: XHTML, other media types,
@@ -16,10 +16,12 @@
 //! use std::str::FromStr;
 //!
 //! use instant_feeds::{Entry, Feed, Link, Person, Text};
-//! use jiff::Timestamp;
+//! use jiff::{Timestamp, tz::TimeZone};
 //!
-//! let updated = Timestamp::from_str("2024-06-01T12:00:00Z").unwrap();
-//! let mut feed = Feed::new("https://example.com/feed.xml", "Example Feed", updated);
+//! let updated = Timestamp::from_str("2024-06-01T12:00:00Z")
+//!     .unwrap()
+//!     .to_zoned_datetime(TimeZone::UTC);
+//! let mut feed = Feed::new("https://example.com/feed.xml", "Example Feed", updated.clone());
 //! feed.authors.push(Person::new("Example Author"));
 //! feed.links.push(Link::new("https://example.com/feed.xml").with_rel("self"));
 //!
@@ -41,7 +43,7 @@ pub use instant_xml::Error;
 use instant_xml::de::Node;
 use instant_xml::ser::Context;
 use instant_xml::{Deserializer, FromXml, Id, Kind, Serializer, ToXml};
-use jiff::Timestamp;
+use jiff::ZonedDateTime;
 
 /// An Atom feed document
 ///
@@ -60,7 +62,7 @@ pub struct Feed<'a> {
     #[xml(borrow)]
     pub id: Cow<'a, str>,
     /// Most recent instant in time when the feed was modified
-    pub updated: Timestamp,
+    pub updated: ZonedDateTime,
     /// Authors of the feed
     #[xml(borrow, rename = "author")]
     pub authors: Vec<Person<'a>>,
@@ -102,7 +104,7 @@ impl<'a> Feed<'a> {
     pub fn new(
         id: impl Into<Cow<'a, str>>,
         title: impl Into<Cow<'a, str>>,
-        updated: Timestamp,
+        updated: ZonedDateTime,
     ) -> Self {
         Self {
             title: Text::plain(title),
@@ -153,7 +155,7 @@ pub struct Entry<'a> {
     #[xml(borrow)]
     pub id: Cow<'a, str>,
     /// Most recent instant in time when the entry was modified in a significant way
-    pub updated: Timestamp,
+    pub updated: ZonedDateTime,
     /// Authors of the entry
     ///
     /// Entries without authors inherit the authors of the feed.
@@ -169,7 +171,7 @@ pub struct Entry<'a> {
     #[xml(borrow, rename = "link")]
     pub links: Vec<Link<'a>>,
     /// Instant in time associated with an early event in the life cycle of the entry
-    pub published: Option<Timestamp>,
+    pub published: Option<ZonedDateTime>,
     /// Information about rights held in and over the entry
     #[xml(borrow)]
     pub rights: Option<Text<'a>>,
@@ -190,7 +192,7 @@ impl<'a> Entry<'a> {
     pub fn new(
         id: impl Into<Cow<'a, str>>,
         title: impl Into<Cow<'a, str>>,
-        updated: Timestamp,
+        updated: ZonedDateTime,
     ) -> Self {
         Self {
             title: Text::plain(title),
