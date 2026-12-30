@@ -2,7 +2,10 @@ use std::borrow::Cow;
 use std::str::FromStr;
 
 use instant_feeds::{Category, Entry, Feed, Generator, Link, Person, Text};
-use jiff::Timestamp;
+use jiff::{
+    Timestamp, ZonedDateTime,
+    tz::{Offset, TimeZone},
+};
 
 #[test]
 fn write_feed() {
@@ -11,7 +14,7 @@ fn write_feed() {
         r#"<feed xmlns="http://www.w3.org/2005/Atom">"#,
         "<title>Example Blog</title>",
         "<id>https://example.com/feed.xml</id>",
-        "<updated>2024-06-03T12:00:00Z</updated>",
+        "<updated>2024-06-03T12:00:00+00:00</updated>",
         "<author><name>Example Author</name></author>",
         "<icon>https://example.com/favicon.ico</icon>",
         r#"<link href="https://example.com/feed.xml" rel="self" type="application/atom+xml" />"#,
@@ -20,12 +23,12 @@ fn write_feed() {
         "<entry>",
         "<title>Parsing XML in Rust</title>",
         "<id>https://example.com/posts/parsing-xml.html</id>",
-        "<updated>2024-06-03T12:00:00Z</updated>",
+        "<updated>2024-06-03T12:00:00+00:00</updated>",
         r#"<category term="rust" />"#,
         r#"<category term="xml" />"#,
         r#"<link href="https://example.com/posts/parsing-xml.html" rel="alternate" "#,
         r#"type="text/html" title="Parsing XML in Rust" />"#,
-        "<published>2024-06-01T12:00:00Z</published>",
+        "<published>2024-06-01T12:00:00+00:00</published>",
         r#"<summary xml:lang="en">How to map XML documents to Rust types</summary>"#,
         r#"<content xml:lang="en" type="html">"#,
         "&lt;p&gt;Use &lt;code&gt;FromXml&lt;/code&gt; to parse documents.&lt;/p&gt;",
@@ -34,10 +37,10 @@ fn write_feed() {
         "<entry>",
         "<title>Generating Atom feeds</title>",
         "<id>https://example.com/posts/atom-feeds.html</id>",
-        "<updated>2024-05-20T12:00:00Z</updated>",
+        "<updated>2024-05-20T12:00:00+00:00</updated>",
         r#"<link href="https://example.com/posts/atom-feeds.html" rel="alternate" "#,
         r#"type="text/html" title="Generating Atom feeds" />"#,
-        "<published>2024-05-20T12:00:00Z</published>",
+        "<published>2024-05-20T12:00:00+00:00</published>",
         r#"<summary xml:lang="en">Publishing a feed for your site</summary>"#,
         r#"<content xml:lang="en" type="html">"#,
         "&lt;p&gt;See &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc4287&quot;&gt;",
@@ -60,7 +63,7 @@ fn round_trip() {
 #[test]
 fn optional_elements() {
     let updated = timestamp("2024-06-01T12:00:00Z");
-    let mut feed = Feed::new("urn:example", "Example", updated);
+    let mut feed = Feed::new("urn:example", "Example", updated.clone());
     feed.categories.push(
         Category::new("rust")
             .with_scheme("https://example.com/tags")
@@ -97,7 +100,7 @@ fn optional_elements() {
         r#"<feed xmlns="http://www.w3.org/2005/Atom">"#,
         "<title>Example</title>",
         "<id>urn:example</id>",
-        "<updated>2024-06-01T12:00:00Z</updated>",
+        "<updated>2024-06-01T12:00:00+00:00</updated>",
         r#"<category term="rust" scheme="https://example.com/tags" label="Rust" />"#,
         "<contributor><name>Jane Doe</name><uri>https://example.com/jane</uri>",
         "<email>jane@example.com</email></contributor>",
@@ -108,7 +111,7 @@ fn optional_elements() {
         "<entry>",
         "<title>Episode 1</title>",
         "<id>urn:example:1</id>",
-        "<updated>2024-06-01T12:00:00Z</updated>",
+        "<updated>2024-06-01T12:00:00+00:00</updated>",
         "<author><name>John Doe</name></author>",
         "<contributor><name>Jane Doe</name></contributor>",
         r#"<link href="https://example.com/episode-1.mp3" rel="enclosure" type="audio/mpeg" "#,
@@ -170,6 +173,7 @@ fn parse_ignores_extensions() {
     let feed = Feed::parse(EXTENDED).unwrap();
     assert_eq!(feed.title, Text::plain("Example"));
     assert_eq!(feed.updated, timestamp("2024-06-01T12:00:00Z"));
+    assert_eq!(feed.updated.offset(), Offset::constant(2));
     assert_eq!(
         feed.authors,
         [Person::new("Jane Doe").with_email("jane@example.com")]
@@ -217,12 +221,12 @@ fn parse_borrows_from_input() {
         r#"<feed xmlns="http://www.w3.org/2005/Atom">"#,
         "<title>Example</title>",
         "<id>urn:example</id>",
-        "<updated>2024-06-01T12:00:00Z</updated>",
+        "<updated>2024-06-01T12:00:00+00:00</updated>",
         r#"<link href="https://example.com/" rel="alternate" type="text/html" title="Home" />"#,
         "<entry>",
         "<title>Post</title>",
         "<id>urn:example:1</id>",
-        "<updated>2024-06-01T12:00:00Z</updated>",
+        "<updated>2024-06-01T12:00:00+00:00</updated>",
         r#"<category term="news" />"#,
         "</entry>",
         "</feed>",
@@ -255,7 +259,7 @@ fn parse_errors() {
         "<feed>",
         "<title>Example</title>",
         "<id>urn:example</id>",
-        "<updated>2024-06-01T12:00:00Z</updated>",
+        "<updated>2024-06-01T12:00:00+00:00</updated>",
         "</feed>",
     );
     assert!(Feed::parse(no_namespace).is_err());
@@ -263,7 +267,7 @@ fn parse_errors() {
     let missing_id = concat!(
         r#"<feed xmlns="http://www.w3.org/2005/Atom">"#,
         "<title>Example</title>",
-        "<updated>2024-06-01T12:00:00Z</updated>",
+        "<updated>2024-06-01T12:00:00+00:00</updated>",
         "</feed>",
     );
     assert!(Feed::parse(missing_id).is_err());
@@ -281,7 +285,7 @@ fn parse_errors() {
         r#"<feed xmlns="http://www.w3.org/2005/Atom">"#,
         r#"<title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">Example</div></title>"#,
         "<id>urn:example</id>",
-        "<updated>2024-06-01T12:00:00Z</updated>",
+        "<updated>2024-06-01T12:00:00+00:00</updated>",
         "</feed>",
     );
     assert!(Feed::parse(xhtml).is_err());
@@ -341,8 +345,8 @@ fn example_feed() -> Feed<'static> {
 fn post_entry(
     slug: &str,
     title: &'static str,
-    published: Timestamp,
-    updated: Timestamp,
+    published: ZonedDateTime,
+    updated: ZonedDateTime,
 ) -> Entry<'static> {
     let url = format!("https://example.com/posts/{slug}.html");
     let mut entry = Entry::new(url.clone(), title, updated);
@@ -356,8 +360,10 @@ fn post_entry(
     entry
 }
 
-fn timestamp(s: &str) -> Timestamp {
-    Timestamp::from_str(s).unwrap()
+fn timestamp(s: &str) -> ZonedDateTime {
+    Timestamp::from_str(s)
+        .unwrap()
+        .to_zoned_datetime(TimeZone::UTC)
 }
 
 const RFC4287_EXAMPLE: &str = r#"<?xml version="1.0" encoding="utf-8"?>
@@ -365,7 +371,7 @@ const RFC4287_EXAMPLE: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 
   <title>Example Feed</title>
   <link href="http://example.org/"/>
-  <updated>2003-12-13T18:30:02Z</updated>
+  <updated>2003-12-13T18:30:02+00:00</updated>
   <author>
     <name>John Doe</name>
   </author>
@@ -375,7 +381,7 @@ const RFC4287_EXAMPLE: &str = r#"<?xml version="1.0" encoding="utf-8"?>
     <title>Atom-Powered Robots Run Amok</title>
     <link href="http://example.org/2003/12/13/atom03"/>
     <id>urn:uuid:1225c695-cfb8-4ebb-aaaa-80da344efa6a</id>
-    <updated>2003-12-13T18:30:02Z</updated>
+    <updated>2003-12-13T18:30:02+00:00</updated>
     <summary>Some text.</summary>
   </entry>
 
@@ -396,7 +402,7 @@ const EXTENDED: &str = r#"<?xml version="1.0" encoding="utf-8"?>
   <entry>
     <title type="html">&lt;b&gt;Bold&lt;/b&gt; news</title>
     <id>urn:example:1</id>
-    <updated>2024-06-01T12:00:00Z</updated>
+    <updated>2024-06-01T12:00:00+00:00</updated>
     <category term="news" scheme="https://example.com/categories" label="News"/>
     <dc:creator>Jane Doe</dc:creator>
     <content type="html"><![CDATA[<p>Hello & welcome</p>]]></content>
